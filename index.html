@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f4c5c">
+<meta name="format-detection" content="telephone=no">
+<title>Edge Sort prototype</title>
+<meta name="claude:search" content="Playable prototype of Edge Sort, a word association puzzle. Swipe icon tiles off the board toward the edge whose category box they belong to; paths must be clear, wrong boxes cost hearts, and each level has a time limit. 24 levels including 4 big portrait hard levels (up to 11x6, 48 icons) with a tight clock, with hidden labels, arrow cubes, ice and icons that fit two categories, plus a fail offer modal. Mobile hybrid-casual puzzle like Connections meets arrow escape.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#0f4c5c;--bg2:#0b3a47;--panel:#f6ead3;--ink:#1d2a33;--cube:#fffdf8;--acc:#ff6b4a;--mute:#9aa5ad}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;position:fixed;inset:0;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-touch-callout:none;background:var(--bg);color:var(--ink);font:600 16px/1.3 Nunito,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+*{touch-action:none}
+button{font:inherit;border:0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{max-width:460px;margin:0 auto;height:100%;height:100dvh;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#hud{display:flex;align-items:center;gap:8px;color:#fff}
+#hud h1{font-size:19px;font-weight:900;margin:0;flex:1;white-space:nowrap;overflow:hidden;line-height:1.05;letter-spacing:.2px}
+#hud h1 small{display:block;font-weight:700;opacity:.7;font-size:13px}
+.hb{background:rgba(255,255,255,.14);color:#fff;border-radius:12px;min-width:44px;height:44px;padding:0 12px;font-weight:800}
+#hearts{font-size:20px;letter-spacing:2px;min-width:80px;text-align:right}
+#clock{position:relative;overflow:hidden;background:rgba(255,255,255,.14);border-radius:12px;height:44px;min-width:70px;padding:0 10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;font-variant-numeric:tabular-nums}
+#clock .bar{position:absolute;left:0;bottom:0;height:4px;background:#7ee0c3;transition:width .25s linear}
+#clock.low{background:#e24b4a;animation:urg .5s infinite alternate}
+#clock.low .bar{background:#fff}
+#clock.paused{opacity:.6}
+#tip{color:#e8f4f1;font-size:14px;min-height:36px;margin:6px 2px 4px;text-align:center}
+.cube.blocker{background:#ffd6cc;box-shadow:0 0 0 3px #e24b4a,0 3px 0 #d8c9ad}
+.cube.tdim{opacity:.28!important}
+.cube.thi{box-shadow:0 0 0 4px #ffd23f,0 3px 0 #d8c9ad;z-index:3}
+.cube .xm{position:absolute;top:-9px;right:-9px;width:22px;height:22px;border-radius:50%;background:#e24b4a;color:#fff;font:900 14px/22px Nunito,sans-serif;text-align:center}
+#hand{position:absolute;font-size:34px;pointer-events:none;z-index:5;animation:tap 1s ease-in-out infinite;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+@keyframes tap{50%{transform:translate(4px,6px) scale(.9)}}
+#tbox{display:none;background:#fff;color:var(--ink);border-radius:16px;padding:12px 14px;margin:10px auto 0;max-width:380px;font-size:15px;line-height:1.4;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+#tbox.on{display:block}
+#tbox b{font-weight:900}
+#tbox button{display:block;margin:10px auto 0;background:var(--acc);color:#fff;border-radius:12px;height:42px;padding:0 26px;font-weight:900;font-size:16px;box-shadow:0 3px 0 #d44d30}
+#arenaWrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#arena{display:grid;gap:5px;background:var(--bg2);padding:6px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.box{border-radius:12px;background:var(--mute);color:#fff;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:900;font-size:14px;position:relative;transition:background .3s,transform .2s;padding:4px;text-align:center;line-height:1.05}
+.box.v{flex-direction:column}
+.box.v .lbl{writing-mode:vertical-rl}
+.box.v.L .lbl{transform:rotate(180deg)}
+.box.v .dots{flex-direction:column}
+.box.wall{background:repeating-linear-gradient(45deg,#24515d 0 6px,#1d4652 6px 12px);color:transparent}
+.box .dots{display:flex;gap:3px}
+.box .nx{font-size:11px;font-weight:800;opacity:.8}
+.box .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35);display:block}
+.box .dots i.on{background:#fff}
+.box .seed{font-size:20px;font-style:normal;line-height:1}
+.box.pulse{animation:pulse .45s}
+.box.sel{outline:3px dashed #fff;outline-offset:-3px}
+@keyframes pulse{50%{transform:scale(1.08)}}
+#board{position:relative;background:var(--panel);border-radius:14px}
+.cell{position:absolute;border-radius:10px;background:rgba(0,0,0,.05)}
+.cube{position:absolute;border-radius:11px;background:var(--cube);box-shadow:0 3px 0 #d8c9ad,0 4px 8px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--ink);transition:transform .22s cubic-bezier(.3,.7,.4,1),opacity .2s;touch-action:none}
+.cube span{text-align:center;white-space:nowrap;line-height:1;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
+.cube.sel{box-shadow:0 0 0 3px var(--acc),0 3px 0 #d8c9ad}
+.cube .ar{position:absolute;top:1px;right:3px;font-size:12px;color:var(--acc);font-weight:900}
+.cube.ice{background:linear-gradient(135deg,#dff3ff,#b9e2fa);box-shadow:0 3px 0 #8ec5e6,inset 0 0 0 2px #fff}
+.cube.ice::after{content:'❄';position:absolute;bottom:1px;left:4px;font-size:11px;color:#3b8fc2}
+.cube.shake{animation:shake .35s}
+@keyframes shake{25%{translate:-4px 0}75%{translate:4px 0}}
+.cube.bad{background:#ffd6cc}
+.cube.top{z-index:2;box-shadow:0 3px 0 #d8c9ad,6px 8px 0 #c9b48f,6px 11px 0 #a68a5b}
+.cube.top::after{content:'?';position:absolute;right:-6px;bottom:-6px;width:20px;height:20px;border-radius:50%;background:#a68a5b;color:#fff;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;font-family:Nunito,sans-serif}
+.cube.under{z-index:1;opacity:0;background:#e6d6b8;box-shadow:0 2px 0 #c9b48f;pointer-events:none}
+.cube.under span{visibility:hidden}
+.cube.under::before{content:'?';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#a68a5b}
+.cube.reveal{animation:reveal .35s}
+@keyframes reveal{0%{scale:.6}70%{scale:1.12}100%{scale:1}}
+.box .tm{background:rgba(0,0,0,.28);border-radius:8px;padding:1px 6px;font-size:13px}
+.box.hurry .lbl{text-decoration:underline dotted 2px}
+.box.urgent{animation:urg .6s infinite alternate}
+@keyframes urg{to{filter:brightness(1.35)}}
+#modal{position:fixed;inset:0;background:rgba(5,25,31,.72);display:none;align-items:center;justify-content:center;padding:20px;z-index:9}
+#modal.on{display:flex}
+.card{background:#fff;border-radius:24px;padding:24px 20px;width:100%;max-width:340px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.card h2{margin:0 0 6px;font-size:26px;font-weight:900}
+.card p{margin:0 0 18px;color:#4b5a63}
+.big{display:block;width:100%;height:52px;border-radius:16px;background:var(--acc);color:#fff;font-weight:900;font-size:18px;margin-top:10px;box-shadow:0 4px 0 #d44d30}
+.big.alt{background:#e7ecef;color:var(--ink);box-shadow:0 4px 0 #c5cdd2}
+.big .ad{font-size:13px;opacity:.85;margin-left:6px}
+#levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px}
+#levels button{height:48px;border-radius:12px;background:#e7ecef;font-weight:900;font-size:16px}
+#levels button.done{background:#c9f0dc}
+#levels button.cur{background:var(--acc);color:#fff}
+#levels button{position:relative}
+#levels button.hard{background:#3a1420;color:#ffb3a1}
+#levels button.hard.done{background:#7a2e3a;color:#fff}
+#levels button.hard.cur{background:#e2364a;color:#fff}
+#levels button i{position:absolute;top:-6px;right:-4px;font-style:normal;font-size:14px}
+body.hard{--bg:#4a1626;--bg2:#2e0d18}
+body.hard #app{background:radial-gradient(ellipse at top,rgba(255,90,60,.18),transparent 60%)}
+.hardtag{color:#ffb35c;font-weight:900}
+.hardbadge{font-size:46px;line-height:1;margin-bottom:4px;animation:pulse .9s infinite}
+.fx{position:fixed;pointer-events:none;font-weight:900;color:#fff;font-size:22px;z-index:8;transition:transform .8s ease-out,opacity .8s;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+</style>
+<div id="app">
+  <div id="hud">
+    <button class="hb" id="menuBtn" aria-label="Levels">☰</button>
+    <h1 id="title">Edge Sort</h1>
+    <div id="clock"></div>
+    <div id="hearts"></div>
+    <button class="hb" id="resetBtn" aria-label="Restart">↻</button>
+  </div>
+  <div id="tip"></div>
+  <div id="arenaWrap"><div id="arena"></div></div>
+  <div id="tbox"></div>
+</div>
+<div id="modal"><div class="card" id="card"></div></div>
+<script>
+{
+// Icon bank for Edge Sort: category labels are words, items are simple emoji icons.
+const CATS = {
+  FRUITS:    { label: 'Fruits',    color: '#e8504f', words: ['🍎','🍌','🍇','🍋','🍒','🥝','🍉','🍐','🍓','🍑'] },
+  BREAKFAST: { label: 'Breakfast', color: '#f59e0b', words: ['🥓','🧇','🥞','🍞','🥯','🥐','🧈','🥚'] },
+  SPORTS:    { label: 'Sports',    color: '#16a34a', words: ['⚽','🎾','⛳','🏒','🥊','🏀','🏈','⚾','🎳'] },
+  PETS:      { label: 'Pets',      color: '#a16207', words: ['🐶','🐱','🐹','🦜','🐰','🐁','🦮'] },
+  WEATHER:   { label: 'Weather',   color: '#0ea5e9', words: ['🌧️','🌡️','⛈️','🌪️','🌈','⛅','🌫️','☔'] },
+  KITCHEN:   { label: 'Kitchen',   color: '#64748b', words: ['🥄','🍴','🔪','🫖','🥢','🧂','🍽️'] },
+  SPACE:     { label: 'Space',     color: '#1e3a8a', words: ['🌙','☄️','🚀','🪐','🛸','👽','🌌','🔭'] },
+  MUSIC:     { label: 'Music',     color: '#db2777', words: ['🥁','🎹','🎸','🎺','🎻','🎷','🪕','🎤'] },
+  BUGS:      { label: 'Bugs',      color: '#65a30d', words: ['🐜','🐝','🦋','🐞','🦗','🕷️','🐛','🪲'] },
+  CLOTHES:   { label: 'Clothes',   color: '#0d9488', words: ['👕','👖','🧦','🧣','🧥','🧢','🧤','👗'] },
+  TOOLS:     { label: 'Tools',     color: '#b45309', words: ['🔨','🔧','🪛','🪓','⛏️','📏','🪚','🪜'] },
+  OCEAN:     { label: 'Ocean',     color: '#0369a1', words: ['🐳','🐙','🦀','🐬','🦈','🐚','🪼','🦞'] },
+};
+// Icons that fit two categories (the trap in later levels).
+const DOUBLES = [
+  { word: '🍳', cats: ['BREAKFAST','KITCHEN'] },
+  { word: '☕', cats: ['BREAKFAST','KITCHEN'] },
+  { word: '🐠', cats: ['PETS','OCEAN'] },
+  { word: '🐢', cats: ['PETS','OCEAN'] },
+  { word: '☀️', cats: ['WEATHER','SPACE'] },
+];
+
+// Edge Sort — pure game logic (no DOM). Used by the solver (Node) and the HTML prototype.
+// Obstacles: ice (thaws when an orthogonal neighbour leaves), stacked icons (layer 1 sits on layer 0
+// in the same cell; the lower one is hidden and stuck until the top one flies), hurry boxes
+// (lv.patience[cat] = T: the box must be filled within T successful moves, else it costs a heart and
+// the counter restarts — the board itself never changes, so it can never lock).
+const DIRS = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] };
+const EDGES = ['U', 'D', 'L', 'R'];
+
+function patienceOf(lv, cat) { return cat && lv.patience && lv.patience[cat] ? lv.patience[cat] : null; }
+function initState(lv) {
+  const s = {
+    present: lv.cubes.map(() => true),
+    iced: lv.cubes.map(c => !!c.ice),
+    edgeCat: { ...lv.edges },
+    edgeFill: { U: 0, D: 0, L: 0, R: 0 },
+    edgeSeed: { ...(lv.seeds0 || {}) },
+    qi: 0,
+    eq: { U: 0, D: 0, L: 0, R: 0 },
+    timer: { U: null, D: null, L: null, R: null },
+  };
+  for (const e of EDGES) s.timer[e] = patienceOf(lv, s.edgeCat[e]);
+  return s;
+}
+function cloneState(s) {
+  return { present: s.present.slice(), iced: s.iced.slice(), edgeCat: { ...s.edgeCat }, edgeFill: { ...s.edgeFill }, edgeSeed: { ...s.edgeSeed }, qi: s.qi, eq: { ...s.eq }, timer: { ...s.timer } };
+}
+// cell -> index of the top-most present icon in that cell
+function occupancy(lv, s) {
+  const g = new Map();
+  lv.cubes.forEach((c, i) => {
+    if (!s.present[i]) return;
+    const k = c.r * 100 + c.c, j = g.get(k);
+    if (j === undefined || (lv.cubes[j].layer || 0) < (c.layer || 0)) g.set(k, i);
+  });
+  return g;
+}
+function isCovered(lv, s, i, occ) { occ = occ || occupancy(lv, s); const c = lv.cubes[i]; return occ.get(c.r * 100 + c.c) !== i; }
+// 'ok' | 'wrong' | 'blocked' | 'frozen' | 'covered' | 'arrow' | 'wall'
+function checkMove(lv, s, i, d, occ) {
+  if (!s.present[i]) return 'blocked';
+  occ = occ || occupancy(lv, s);
+  const c = lv.cubes[i];
+  if (occ.get(c.r * 100 + c.c) !== i) return 'covered';
+  if (s.iced[i]) return 'frozen';
+  if (c.arrow && c.arrow !== d) return 'arrow';
+  const [dr, dc] = DIRS[d];
+  let r = c.r + dr, cc = c.c + dc;
+  while (r >= 0 && r < lv.rows && cc >= 0 && cc < lv.cols) {
+    if (occ.has(r * 100 + cc)) return 'blocked';
+    r += dr; cc += dc;
+  }
+  const cat = s.edgeCat[d];
+  if (!cat) return 'wall';
+  return c.cats.includes(cat) ? 'ok' : 'wrong';
+}
+// Applies a correct move in place. Returns {completed: cat|null, expired: [edge...]}
+function applyMove(lv, s, i, d) {
+  const c = lv.cubes[i];
+  s.present[i] = false;
+  lv.cubes.forEach((o, j) => {
+    if (s.present[j] && s.iced[j] && Math.abs(o.r - c.r) + Math.abs(o.c - c.c) === 1) s.iced[j] = false;
+  });
+  s.edgeFill[d]++;
+  let completed = null;
+  if (s.edgeFill[d] >= lv.need) {
+    completed = s.edgeCat[d];
+    s.edgeFill[d] = 0;
+    if (lv.queues) {
+      const q = lv.queues[d];
+      s.edgeCat[d] = s.eq[d] < q.length ? q[s.eq[d]++] : null;
+    } else if (s.qi < lv.queue.length) {
+      s.edgeCat[d] = lv.queue[s.qi];
+      s.edgeSeed[d] = lv.seedsQ ? lv.seedsQ[s.qi] : null;
+      s.qi++;
+    } else { s.edgeCat[d] = null; s.edgeSeed[d] = null; }
+    s.timer[d] = patienceOf(lv, s.edgeCat[d]);   // a new box starts its own counter
+  }
+  // every successful move ticks the other hurry boxes (and this one, if it is not finished)
+  const expired = [];
+  for (const e of EDGES) {
+    if (s.timer[e] === null || (e === d && completed)) continue;
+    s.timer[e]--;
+    if (s.timer[e] <= 0) { expired.push(e); s.timer[e] = patienceOf(lv, s.edgeCat[e]); }
+  }
+  return { completed, expired };
+}
+function isWin(s) { return s.present.every(p => !p); }
+function legalMoves(lv, s) {
+  const occ = occupancy(lv, s);
+  const out = [];
+  for (let i = 0; i < lv.cubes.length; i++) {
+    if (!s.present[i]) continue;
+    for (const d of EDGES) if (checkMove(lv, s, i, d, occ) === 'ok') out.push([i, d]);
+  }
+  return out;
+}
+// structural key: what decides which moves exist (timers excluded)
+function boardKey(s) {
+  let k = '';
+  for (let i = 0; i < s.present.length; i++) k += s.present[i] ? (s.iced[i] ? '2' : '1') : '0';
+  return k + '|' + s.edgeCat.U + s.edgeCat.D + s.edgeCat.L + s.edgeCat.R + '|' + s.edgeFill.U + s.edgeFill.D + s.edgeFill.L + s.edgeFill.R + '|' + s.qi + '|' + s.eq.U + s.eq.D + s.eq.L + s.eq.R;
+}
+function stateKey(s) { return boardKey(s) + '|' + s.timer.U + ',' + s.timer.D + ',' + s.timer.L + ',' + s.timer.R; }
+// Returns a solution move list, null (none) or undefined (budget ran out).
+// strict: only moves that never let a hurry box run out (a "perfect" game with no heart lost).
+function solve(lv, s, memo, budget, strict) {
+  memo = memo || new Map();
+  budget = budget || { n: 2e6 };
+  const path = [];
+  function rec(st) {
+    if (isWin(st)) return true;
+    if (--budget.n < 0) return false;
+    const k = strict ? stateKey(st) : boardKey(st);
+    if (memo.has(k)) return false;
+    for (const [i, d] of legalMoves(lv, st)) {
+      const ns = cloneState(st);
+      const r = applyMove(lv, ns, i, d);
+      if (strict && r.expired.length) continue;
+      path.push([i, d]);
+      if (rec(ns)) return true;
+      path.pop();
+    }
+    memo.set(k, false);
+    return false;
+  }
+  return rec(s) ? path : (budget.n < 0 ? undefined : null);
+}
+
+const LEVELS = [{"rows":4,"cols":4,"need":3,"edges":{"U":null,"D":null,"L":"CLOTHES","R":"OCEAN"},"queue":[],"queues":{"U":[],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🧦","cats":["CLOTHES"],"r":2,"c":1},{"word":"🦀","cats":["OCEAN"],"r":3,"c":1},{"word":"🧣","cats":["CLOTHES"],"r":2,"c":3},{"word":"🐙","cats":["OCEAN"],"r":3,"c":3},{"word":"🐳","cats":["OCEAN"],"r":1,"c":0},{"word":"🧥","cats":["CLOTHES"],"r":0,"c":1}]},{"rows":4,"cols":4,"need":3,"edges":{"U":null,"D":null,"L":"SPORTS","R":"WEATHER"},"queue":[],"queues":{"U":[],"D":[],"L":["CLOTHES"],"R":[]},"hidden":false,"cubes":[{"word":"🥊","cats":["SPORTS"],"r":3,"c":2},{"word":"🌧️","cats":["WEATHER"],"r":0,"c":3},{"word":"🏈","cats":["SPORTS"],"r":1,"c":3},{"word":"🧤","cats":["CLOTHES"],"r":0,"c":2},{"word":"⛳","cats":["SPORTS"],"r":1,"c":0},{"word":"🌫️","cats":["WEATHER"],"r":2,"c":3},{"word":"🧢","cats":["CLOTHES"],"r":2,"c":1},{"word":"👖","cats":["CLOTHES"],"r":3,"c":3},{"word":"🌡️","cats":["WEATHER"],"r":2,"c":2}]},{"rows":5,"cols":5,"need":3,"edges":{"U":"PETS","D":"TOOLS","L":"KITCHEN","R":"CLOTHES"},"queue":[],"queues":{"U":[],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🍴","cats":["KITCHEN"],"r":0,"c":4},{"word":"🔪","cats":["KITCHEN"],"r":2,"c":4},{"word":"🪚","cats":["TOOLS"],"r":0,"c":0},{"word":"🔨","cats":["TOOLS"],"r":2,"c":0},{"word":"🧣","cats":["CLOTHES"],"r":4,"c":3},{"word":"🫖","cats":["KITCHEN"],"r":3,"c":1},{"word":"🧦","cats":["CLOTHES"],"r":1,"c":1},{"word":"🐹","cats":["PETS"],"r":0,"c":1},{"word":"🦜","cats":["PETS"],"r":3,"c":2},{"word":"⛏️","cats":["TOOLS"],"r":2,"c":3},{"word":"🐁","cats":["PETS"],"r":2,"c":1},{"word":"👗","cats":["CLOTHES"],"r":4,"c":1}]},{"rows":5,"cols":5,"need":3,"edges":{"U":"WEATHER","D":"OCEAN","L":"TOOLS","R":"MUSIC"},"queue":[],"queues":{"U":["BUGS"],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🎷","cats":["MUSIC"],"r":1,"c":4},{"word":"🐚","cats":["OCEAN"],"r":0,"c":4},{"word":"🌈","cats":["WEATHER"],"r":0,"c":0},{"word":"🕷️","cats":["BUGS"],"r":4,"c":1},{"word":"🐝","cats":["BUGS"],"r":1,"c":0},{"word":"🌪️","cats":["WEATHER"],"r":0,"c":2},{"word":"🪜","cats":["TOOLS"],"r":2,"c":4},{"word":"🪓","cats":["TOOLS"],"r":0,"c":1},{"word":"🎤","cats":["MUSIC"],"r":1,"c":3},{"word":"📏","cats":["TOOLS"],"r":2,"c":3},{"word":"🦀","cats":["OCEAN"],"r":1,"c":2},{"word":"🥁","cats":["MUSIC"],"r":3,"c":3},{"word":"🪼","cats":["OCEAN"],"r":4,"c":4},{"word":"🐛","cats":["BUGS"],"r":3,"c":0},{"word":"⛈️","cats":["WEATHER"],"r":4,"c":3}]},{"rows":8,"cols":5,"need":4,"edges":{"U":"OCEAN","D":"CLOTHES","L":"PETS","R":"WEATHER"},"queue":[],"queues":{"U":["SPORTS"],"D":["KITCHEN"],"L":["SPACE"],"R":["BREAKFAST"]},"hidden":false,"cubes":[{"word":"🥄","cats":["KITCHEN"],"r":4,"c":1},{"word":"🚀","cats":["SPACE"],"r":1,"c":3},{"word":"🧦","cats":["CLOTHES"],"r":3,"c":3},{"word":"🐱","cats":["PETS"],"r":3,"c":0},{"word":"🔭","cats":["SPACE"],"r":0,"c":3},{"word":"🐚","cats":["OCEAN"],"r":5,"c":2},{"word":"🐬","cats":["OCEAN"],"r":1,"c":2},{"word":"🧇","cats":["BREAKFAST"],"r":2,"c":0},{"word":"🏒","cats":["SPORTS"],"r":1,"c":0},{"word":"🌡️","cats":["WEATHER"],"r":6,"c":3},{"word":"🔪","cats":["KITCHEN"],"r":3,"c":1},{"word":"🧈","cats":["BREAKFAST"],"r":7,"c":4},{"word":"⚽","cats":["SPORTS"],"r":7,"c":0},{"word":"🛸","cats":["SPACE"],"r":0,"c":4},{"word":"🧥","cats":["CLOTHES"],"r":5,"c":4},{"word":"🎾","cats":["SPORTS"],"r":4,"c":0},{"word":"🌙","cats":["SPACE"],"r":7,"c":2},{"word":"🌪️","cats":["WEATHER"],"r":4,"c":3},{"word":"⛈️","cats":["WEATHER"],"r":3,"c":2},{"word":"🥓","cats":["BREAKFAST"],"r":5,"c":1},{"word":"🧣","cats":["CLOTHES"],"r":2,"c":3},{"word":"🧂","cats":["KITCHEN"],"r":1,"c":1},{"word":"🌫️","cats":["WEATHER"],"r":6,"c":4},{"word":"🐳","cats":["OCEAN"],"r":4,"c":2},{"word":"⛳","cats":["SPORTS"],"r":5,"c":0},{"word":"🍴","cats":["KITCHEN"],"r":2,"c":4},{"word":"🦜","cats":["PETS"],"r":0,"c":0},{"word":"🥞","cats":["BREAKFAST"],"r":2,"c":2},{"word":"🐙","cats":["OCEAN"],"r":6,"c":2},{"word":"🧢","cats":["CLOTHES"],"r":7,"c":1},{"word":"🐰","cats":["PETS"],"r":6,"c":0},{"word":"🐶","cats":["PETS"],"r":6,"c":1}],"hard":true,"time":70},{"rows":5,"cols":5,"need":3,"edges":{"U":"TOOLS","D":"SPORTS","L":"SPACE","R":"PETS"},"queue":[],"queues":{"U":["WEATHER"],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🐱","cats":["PETS"],"r":1,"c":4},{"word":"⚽","cats":["SPORTS"],"r":0,"c":3},{"word":"👽","cats":["SPACE"],"r":0,"c":1},{"word":"🦜","cats":["PETS"],"r":1,"c":2},{"word":"🐰","cats":["PETS"],"r":4,"c":1,"layer":1},{"word":"🏈","cats":["SPORTS"],"r":2,"c":0},{"word":"🌌","cats":["SPACE"],"r":3,"c":2},{"word":"☔","cats":["WEATHER"],"r":4,"c":1,"layer":0},{"word":"⛅","cats":["WEATHER"],"r":2,"c":4},{"word":"⛈️","cats":["WEATHER"],"r":3,"c":4},{"word":"🪓","cats":["TOOLS"],"r":1,"c":0,"layer":1},{"word":"🪚","cats":["TOOLS"],"r":3,"c":1},{"word":"☄️","cats":["SPACE"],"r":0,"c":0},{"word":"📏","cats":["TOOLS"],"r":2,"c":1},{"word":"🏀","cats":["SPORTS"],"r":1,"c":0,"layer":0}]},{"rows":5,"cols":5,"need":3,"edges":{"U":"WEATHER","D":"TOOLS","L":"CLOTHES","R":"SPORTS"},"queue":[],"queues":{"U":["BUGS"],"D":["SPACE"],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🕷️","cats":["BUGS"],"r":3,"c":2},{"word":"🌪️","cats":["WEATHER"],"r":1,"c":1,"layer":1},{"word":"🌙","cats":["SPACE"],"r":3,"c":1},{"word":"📏","cats":["TOOLS"],"r":4,"c":1},{"word":"⛅","cats":["WEATHER"],"r":0,"c":3,"layer":0},{"word":"🧥","cats":["CLOTHES"],"r":0,"c":4,"layer":1},{"word":"🛸","cats":["SPACE"],"r":3,"c":3},{"word":"🦗","cats":["BUGS"],"r":2,"c":1},{"word":"⚾","cats":["SPORTS"],"r":3,"c":4},{"word":"👗","cats":["CLOTHES"],"r":1,"c":0,"layer":1},{"word":"👖","cats":["CLOTHES"],"r":4,"c":2},{"word":"⚽","cats":["SPORTS"],"r":1,"c":1,"layer":0},{"word":"🏒","cats":["SPORTS"],"r":1,"c":0,"layer":0},{"word":"⛈️","cats":["WEATHER"],"r":0,"c":3,"layer":1},{"word":"🔧","cats":["TOOLS"],"r":2,"c":4},{"word":"🪓","cats":["TOOLS"],"r":0,"c":4,"layer":0},{"word":"🔭","cats":["SPACE"],"r":4,"c":3},{"word":"🐞","cats":["BUGS"],"r":0,"c":0}]},{"rows":6,"cols":5,"need":4,"edges":{"U":"PETS","D":"SPORTS","L":"KITCHEN","R":"TOOLS"},"queue":[],"queues":{"U":["MUSIC"],"D":["CLOTHES"],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🎤","cats":["MUSIC"],"r":4,"c":1},{"word":"🐱","cats":["PETS"],"r":0,"c":3,"layer":1},{"word":"🔨","cats":["TOOLS"],"r":3,"c":2},{"word":"🪕","cats":["MUSIC"],"r":1,"c":3,"layer":1},{"word":"🧣","cats":["CLOTHES"],"r":4,"c":4,"layer":1},{"word":"🐰","cats":["PETS"],"r":0,"c":4},{"word":"🦜","cats":["PETS"],"r":1,"c":4,"layer":0},{"word":"🏒","cats":["SPORTS"],"r":5,"c":0},{"word":"📏","cats":["TOOLS"],"r":0,"c":3,"layer":0},{"word":"🧢","cats":["CLOTHES"],"r":1,"c":3,"layer":0},{"word":"🏈","cats":["SPORTS"],"r":2,"c":0},{"word":"🍽️","cats":["KITCHEN"],"r":4,"c":4,"layer":0},{"word":"🏀","cats":["SPORTS"],"r":2,"c":3},{"word":"🔪","cats":["KITCHEN"],"r":5,"c":4},{"word":"🎸","cats":["MUSIC"],"r":3,"c":1,"layer":1},{"word":"🥢","cats":["KITCHEN"],"r":0,"c":0},{"word":"🥊","cats":["SPORTS"],"r":5,"c":2},{"word":"🧥","cats":["CLOTHES"],"r":2,"c":4},{"word":"🧂","cats":["KITCHEN"],"r":0,"c":2},{"word":"🪛","cats":["TOOLS"],"r":3,"c":3},{"word":"🐹","cats":["PETS"],"r":1,"c":4,"layer":1},{"word":"🪜","cats":["TOOLS"],"r":3,"c":1,"layer":0},{"word":"👕","cats":["CLOTHES"],"r":1,"c":2},{"word":"🎷","cats":["MUSIC"],"r":2,"c":1}]},{"rows":5,"cols":5,"need":3,"edges":{"U":"TOOLS","D":"PETS","L":"BREAKFAST","R":"KITCHEN"},"queue":[],"queues":{"U":["BUGS"],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🥞","cats":["BREAKFAST"],"r":0,"c":0},{"word":"🔪","cats":["KITCHEN"],"r":4,"c":2},{"word":"🪜","cats":["TOOLS"],"r":1,"c":3},{"word":"🥚","cats":["BREAKFAST"],"r":2,"c":2},{"word":"🪛","cats":["TOOLS"],"r":2,"c":0},{"word":"🍞","cats":["BREAKFAST"],"r":0,"c":3},{"word":"🐁","cats":["PETS"],"r":3,"c":3},{"word":"🍴","cats":["KITCHEN"],"r":2,"c":4},{"word":"🦜","cats":["PETS"],"r":4,"c":1},{"word":"🐝","cats":["BUGS"],"r":1,"c":4,"ice":true},{"word":"🐞","cats":["BUGS"],"r":4,"c":4},{"word":"🔧","cats":["TOOLS"],"r":2,"c":1},{"word":"🐰","cats":["PETS"],"r":3,"c":1},{"word":"🥄","cats":["KITCHEN"],"r":3,"c":0,"ice":true},{"word":"🦗","cats":["BUGS"],"r":2,"c":3,"ice":true}]},{"rows":9,"cols":6,"need":4,"edges":{"U":"BUGS","D":"SPORTS","L":"KITCHEN","R":"TOOLS"},"queue":[],"queues":{"U":["PETS","FRUITS"],"D":["MUSIC","SPACE"],"L":["OCEAN"],"R":["BREAKFAST"]},"hidden":false,"cubes":[{"word":"⚾","cats":["SPORTS"],"r":8,"c":5},{"word":"🍽️","cats":["KITCHEN"],"r":3,"c":3,"layer":1},{"word":"🫖","cats":["KITCHEN"],"r":3,"c":2},{"word":"🥞","cats":["BREAKFAST"],"r":3,"c":3,"layer":0},{"word":"🐬","cats":["OCEAN"],"r":1,"c":3,"layer":0},{"word":"🍒","cats":["FRUITS"],"r":5,"c":3,"ice":true},{"word":"🐜","cats":["BUGS"],"r":2,"c":4},{"word":"🔨","cats":["TOOLS"],"r":7,"c":3},{"word":"🧈","cats":["BREAKFAST"],"r":8,"c":1},{"word":"🍞","cats":["BREAKFAST"],"r":7,"c":1},{"word":"🍉","cats":["FRUITS"],"r":4,"c":3},{"word":"🔪","cats":["KITCHEN"],"r":2,"c":2},{"word":"🕷️","cats":["BUGS"],"r":3,"c":4,"ice":true},{"word":"🌌","cats":["SPACE"],"r":1,"c":2,"layer":1},{"word":"🦀","cats":["OCEAN"],"r":0,"c":1},{"word":"⚽","cats":["SPORTS"],"r":8,"c":4},{"word":"🐳","cats":["OCEAN"],"r":5,"c":4},{"word":"⛳","cats":["SPORTS"],"r":6,"c":4},{"word":"📏","cats":["TOOLS"],"r":0,"c":4},{"word":"🥁","cats":["MUSIC"],"r":7,"c":2},{"word":"🍌","cats":["FRUITS"],"r":5,"c":0},{"word":"🎳","cats":["SPORTS"],"r":7,"c":4},{"word":"🔧","cats":["TOOLS"],"r":8,"c":2},{"word":"🐢","cats":["PETS","OCEAN"],"r":1,"c":0},{"word":"🪐","cats":["SPACE"],"r":2,"c":1},{"word":"🎤","cats":["MUSIC"],"r":7,"c":5},{"word":"🪚","cats":["TOOLS"],"r":6,"c":1},{"word":"🦋","cats":["BUGS"],"r":0,"c":5},{"word":"☄️","cats":["SPACE"],"r":3,"c":1,"ice":true},{"word":"🐶","cats":["PETS"],"r":3,"c":0},{"word":"🐠","cats":["PETS","OCEAN"],"r":2,"c":0},{"word":"🐞","cats":["BUGS"],"r":1,"c":4,"ice":true},{"word":"🐙","cats":["OCEAN"],"r":1,"c":3,"layer":1},{"word":"🐁","cats":["PETS"],"r":0,"c":0},{"word":"🥐","cats":["BREAKFAST"],"r":2,"c":3,"layer":0},{"word":"🎻","cats":["MUSIC"],"r":2,"c":5,"ice":true},{"word":"🥄","cats":["KITCHEN"],"r":2,"c":3,"layer":1},{"word":"🪕","cats":["MUSIC"],"r":3,"c":5},{"word":"🚀","cats":["SPACE"],"r":5,"c":2},{"word":"🍓","cats":["FRUITS"],"r":1,"c":2,"layer":0}],"hard":true,"time":95},{"rows":6,"cols":5,"need":3,"edges":{"U":"SPORTS","D":"BUGS","L":"KITCHEN","R":"OCEAN"},"queue":[],"queues":{"U":["FRUITS"],"D":["TOOLS"],"L":["MUSIC"],"R":[]},"hidden":false,"cubes":[{"word":"🪼","cats":["OCEAN"],"r":2,"c":2},{"word":"🐝","cats":["BUGS"],"r":5,"c":2},{"word":"🍒","cats":["FRUITS"],"r":5,"c":1},{"word":"🥁","cats":["MUSIC"],"r":1,"c":1,"layer":1},{"word":"🥄","cats":["KITCHEN"],"r":0,"c":0},{"word":"🎤","cats":["MUSIC"],"r":1,"c":1,"layer":0},{"word":"🪜","cats":["TOOLS"],"r":5,"c":3,"ice":true},{"word":"🔪","cats":["KITCHEN"],"r":0,"c":1},{"word":"🐜","cats":["BUGS"],"r":5,"c":0,"layer":0},{"word":"🏈","cats":["SPORTS"],"r":1,"c":4},{"word":"📏","cats":["TOOLS"],"r":4,"c":0,"layer":1},{"word":"🐛","cats":["BUGS"],"r":5,"c":0,"layer":1},{"word":"🎾","cats":["SPORTS"],"r":4,"c":3},{"word":"🐙","cats":["OCEAN"],"r":2,"c":4},{"word":"🎷","cats":["MUSIC"],"r":0,"c":3},{"word":"🪓","cats":["TOOLS"],"r":4,"c":2},{"word":"🍽️","cats":["KITCHEN"],"r":4,"c":0,"layer":0},{"word":"🍎","cats":["FRUITS"],"r":4,"c":1,"ice":true},{"word":"🐳","cats":["OCEAN"],"r":3,"c":0,"ice":true},{"word":"🍇","cats":["FRUITS"],"r":5,"c":4,"layer":0},{"word":"⚽","cats":["SPORTS"],"r":5,"c":4,"layer":1}]},{"rows":5,"cols":5,"need":3,"edges":{"U":"FRUITS","D":"MUSIC","L":"SPORTS","R":"OCEAN"},"queue":[],"queues":{"U":[],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🐬","cats":["OCEAN"],"r":1,"c":3},{"word":"🥁","cats":["MUSIC"],"r":1,"c":1,"layer":1},{"word":"🪕","cats":["MUSIC"],"r":0,"c":3},{"word":"🎳","cats":["SPORTS"],"r":3,"c":4},{"word":"🍇","cats":["FRUITS"],"r":0,"c":4},{"word":"🎤","cats":["MUSIC"],"r":4,"c":3},{"word":"🦀","cats":["OCEAN"],"r":2,"c":0},{"word":"🏀","cats":["SPORTS"],"r":1,"c":1,"layer":0},{"word":"🍒","cats":["FRUITS"],"r":2,"c":4},{"word":"🏈","cats":["SPORTS"],"r":3,"c":3},{"word":"🦈","cats":["OCEAN"],"r":1,"c":2},{"word":"🍐","cats":["FRUITS"],"r":2,"c":2}]},{"rows":5,"cols":5,"need":3,"edges":{"U":"FRUITS","D":"PETS","L":"WEATHER","R":"BUGS"},"queue":[],"queues":{"U":["MUSIC"],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🎺","cats":["MUSIC"],"r":1,"c":4},{"word":"🐶","cats":["PETS"],"r":2,"c":2},{"word":"🐞","cats":["BUGS"],"r":4,"c":3},{"word":"⛈️","cats":["WEATHER"],"r":0,"c":4},{"word":"🪕","cats":["MUSIC"],"r":4,"c":1},{"word":"🦗","cats":["BUGS"],"r":2,"c":4},{"word":"🍐","cats":["FRUITS"],"r":1,"c":0},{"word":"🌡️","cats":["WEATHER"],"r":0,"c":2},{"word":"🐱","cats":["PETS"],"r":4,"c":0},{"word":"🦜","cats":["PETS"],"r":2,"c":3},{"word":"🌪️","cats":["WEATHER"],"r":3,"c":1},{"word":"🥁","cats":["MUSIC"],"r":3,"c":4},{"word":"🍌","cats":["FRUITS"],"r":0,"c":1},{"word":"🍑","cats":["FRUITS"],"r":0,"c":0},{"word":"🕷️","cats":["BUGS"],"r":4,"c":4}]},{"rows":6,"cols":5,"need":3,"edges":{"U":"BREAKFAST","D":"KITCHEN","L":"SPORTS","R":"WEATHER"},"queue":[],"queues":{"U":["CLOTHES"],"D":["SPACE"],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🛸","cats":["SPACE"],"r":4,"c":4},{"word":"🫖","cats":["KITCHEN"],"r":3,"c":3,"layer":1},{"word":"🚀","cats":["SPACE"],"r":0,"c":3},{"word":"🥢","cats":["KITCHEN"],"r":4,"c":0},{"word":"👖","cats":["CLOTHES"],"r":5,"c":2,"layer":0},{"word":"🥐","cats":["BREAKFAST"],"r":5,"c":2,"layer":1},{"word":"🧦","cats":["CLOTHES"],"r":3,"c":0},{"word":"⛈️","cats":["WEATHER"],"r":1,"c":0,"layer":0},{"word":"🌡️","cats":["WEATHER"],"r":0,"c":4},{"word":"🥞","cats":["BREAKFAST"],"r":2,"c":2},{"word":"🧇","cats":["BREAKFAST"],"r":1,"c":0,"layer":1},{"word":"🏀","cats":["SPORTS"],"r":0,"c":2},{"word":"🌌","cats":["SPACE"],"r":2,"c":1},{"word":"🧥","cats":["CLOTHES"],"r":1,"c":1},{"word":"☔","cats":["WEATHER"],"r":5,"c":4},{"word":"🔪","cats":["KITCHEN"],"r":3,"c":3,"layer":0},{"word":"🏈","cats":["SPORTS"],"r":0,"c":1},{"word":"🎳","cats":["SPORTS"],"r":4,"c":2}]},{"rows":10,"cols":6,"need":4,"edges":{"U":"PETS","D":"OCEAN","L":"TOOLS","R":"SPORTS"},"queue":[],"queues":{"U":["FRUITS","MUSIC"],"D":["KITCHEN","SPACE"],"L":["BUGS","WEATHER"],"R":["BREAKFAST"]},"hidden":false,"cubes":[{"word":"🌌","cats":["SPACE"],"r":7,"c":0},{"word":"🌈","cats":["WEATHER"],"r":6,"c":1,"layer":0},{"word":"🏒","cats":["SPORTS"],"r":8,"c":5},{"word":"🌧️","cats":["WEATHER"],"r":4,"c":4,"ice":true},{"word":"🎻","cats":["MUSIC"],"r":7,"c":5},{"word":"🔨","cats":["TOOLS"],"r":0,"c":3},{"word":"🦈","cats":["OCEAN"],"r":8,"c":4},{"word":"🐠","cats":["PETS","OCEAN"],"r":8,"c":1},{"word":"📏","cats":["TOOLS"],"r":5,"c":1,"ice":true},{"word":"🌪️","cats":["WEATHER"],"r":6,"c":4},{"word":"🐢","cats":["PETS","OCEAN"],"r":9,"c":1},{"word":"☔","cats":["WEATHER"],"r":6,"c":2},{"word":"🥓","cats":["BREAKFAST"],"r":8,"c":0,"layer":1},{"word":"🏈","cats":["SPORTS"],"r":9,"c":4},{"word":"🔧","cats":["TOOLS"],"r":5,"c":2,"ice":true},{"word":"🪲","cats":["BUGS"],"r":9,"c":0,"layer":1},{"word":"🐁","cats":["PETS"],"r":4,"c":2,"ice":true},{"word":"🛸","cats":["SPACE"],"r":6,"c":1,"layer":1},{"word":"🪛","cats":["TOOLS"],"r":2,"c":5},{"word":"🔭","cats":["SPACE"],"r":6,"c":0,"layer":0},{"word":"🐶","cats":["PETS"],"r":1,"c":2},{"word":"🥁","cats":["MUSIC"],"r":5,"c":0},{"word":"🐛","cats":["BUGS"],"r":9,"c":0,"layer":0},{"word":"🍒","cats":["FRUITS"],"r":2,"c":4},{"word":"🍴","cats":["KITCHEN"],"r":8,"c":3},{"word":"🍉","cats":["FRUITS"],"r":0,"c":4},{"word":"🍓","cats":["FRUITS"],"r":3,"c":4},{"word":"🪕","cats":["MUSIC"],"r":0,"c":0,"ice":true},{"word":"🥢","cats":["KITCHEN"],"r":6,"c":3,"layer":0},{"word":"🐹","cats":["PETS"],"r":2,"c":2},{"word":"🦗","cats":["BUGS"],"r":5,"c":3},{"word":"🎤","cats":["MUSIC"],"r":4,"c":0},{"word":"🏀","cats":["SPORTS"],"r":1,"c":0},{"word":"🧈","cats":["BREAKFAST"],"r":9,"c":3},{"word":"👽","cats":["SPACE"],"r":6,"c":0,"layer":1},{"word":"🐱","cats":["PETS"],"r":3,"c":2,"ice":true},{"word":"🐞","cats":["BUGS"],"r":4,"c":1},{"word":"🥄","cats":["KITCHEN"],"r":4,"c":3},{"word":"🎳","cats":["SPORTS"],"r":3,"c":0},{"word":"🥯","cats":["BREAKFAST"],"r":8,"c":0,"layer":0},{"word":"🧂","cats":["KITCHEN"],"r":6,"c":3,"layer":1},{"word":"🍳","cats":["BREAKFAST","KITCHEN"],"r":7,"c":3},{"word":"🍎","cats":["FRUITS"],"r":1,"c":4},{"word":"🦞","cats":["OCEAN"],"r":8,"c":2}],"hard":true,"time":105},{"rows":6,"cols":5,"need":4,"edges":{"U":"BUGS","D":"WEATHER","L":"TOOLS","R":"SPACE"},"queue":[],"queues":{"U":["FRUITS"],"D":["KITCHEN"],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🪚","cats":["TOOLS"],"r":3,"c":0},{"word":"🍎","cats":["FRUITS"],"r":3,"c":2},{"word":"🍒","cats":["FRUITS"],"r":0,"c":0},{"word":"🥄","cats":["KITCHEN"],"r":2,"c":1},{"word":"🍋","cats":["FRUITS"],"r":0,"c":2},{"word":"🥢","cats":["KITCHEN"],"r":2,"c":3},{"word":"🧂","cats":["KITCHEN"],"r":4,"c":1,"ice":true},{"word":"🍽️","cats":["KITCHEN"],"r":3,"c":3},{"word":"🌫️","cats":["WEATHER"],"r":4,"c":3,"ice":true},{"word":"🐞","cats":["BUGS"],"r":1,"c":4,"ice":true},{"word":"☄️","cats":["SPACE"],"r":5,"c":0},{"word":"🪐","cats":["SPACE"],"r":0,"c":3},{"word":"🕷️","cats":["BUGS"],"r":0,"c":1},{"word":"🐛","cats":["BUGS"],"r":2,"c":4,"layer":1},{"word":"🐜","cats":["BUGS"],"r":0,"c":4},{"word":"🍇","cats":["FRUITS"],"r":2,"c":4,"layer":0},{"word":"⛅","cats":["WEATHER"],"r":1,"c":0},{"word":"🔧","cats":["TOOLS"],"r":4,"c":0},{"word":"🛸","cats":["SPACE"],"r":5,"c":1},{"word":"🚀","cats":["SPACE"],"r":5,"c":3,"layer":1},{"word":"🌈","cats":["WEATHER"],"r":4,"c":2},{"word":"⛏️","cats":["TOOLS"],"r":2,"c":0},{"word":"🔨","cats":["TOOLS"],"r":3,"c":1},{"word":"🌧️","cats":["WEATHER"],"r":5,"c":3,"layer":0}]},{"rows":6,"cols":6,"need":4,"edges":{"U":"KITCHEN","D":"MUSIC","L":"WEATHER","R":"FRUITS"},"queue":[],"queues":{"U":["BUGS"],"D":["CLOTHES"],"L":["SPORTS"],"R":[]},"hidden":false,"cubes":[{"word":"🪲","cats":["BUGS"],"r":2,"c":2,"layer":0},{"word":"🐜","cats":["BUGS"],"r":3,"c":2},{"word":"⚾","cats":["SPORTS"],"r":0,"c":3},{"word":"⛳","cats":["SPORTS"],"r":1,"c":5,"layer":1},{"word":"🦗","cats":["BUGS"],"r":3,"c":0},{"word":"🍓","cats":["FRUITS"],"r":2,"c":4,"layer":0},{"word":"☔","cats":["WEATHER"],"r":4,"c":2},{"word":"🧂","cats":["KITCHEN"],"r":2,"c":2,"layer":1},{"word":"🏈","cats":["SPORTS"],"r":4,"c":3,"layer":1},{"word":"🧣","cats":["CLOTHES"],"r":5,"c":5,"ice":true},{"word":"🍒","cats":["FRUITS"],"r":2,"c":4,"layer":1},{"word":"👖","cats":["CLOTHES"],"r":5,"c":1},{"word":"🌡️","cats":["WEATHER"],"r":4,"c":1,"ice":true},{"word":"⛈️","cats":["WEATHER"],"r":5,"c":3,"layer":0},{"word":"🌪️","cats":["WEATHER"],"r":2,"c":0},{"word":"🪕","cats":["MUSIC"],"r":5,"c":0},{"word":"🏒","cats":["SPORTS"],"r":0,"c":0},{"word":"🎹","cats":["MUSIC"],"r":5,"c":3,"layer":1},{"word":"🍐","cats":["FRUITS"],"r":2,"c":5,"layer":1},{"word":"🧤","cats":["CLOTHES"],"r":4,"c":0},{"word":"🥢","cats":["KITCHEN"],"r":4,"c":3,"layer":0},{"word":"🥄","cats":["KITCHEN"],"r":1,"c":4},{"word":"👕","cats":["CLOTHES"],"r":2,"c":5,"layer":0},{"word":"🎸","cats":["MUSIC"],"r":5,"c":2,"ice":true},{"word":"🍉","cats":["FRUITS"],"r":4,"c":4},{"word":"🕷️","cats":["BUGS"],"r":1,"c":5,"layer":0},{"word":"🎤","cats":["MUSIC"],"r":5,"c":4},{"word":"🫖","cats":["KITCHEN"],"r":1,"c":0}]},{"rows":5,"cols":5,"need":3,"edges":{"U":"CLOTHES","D":"PETS","L":"OCEAN","R":"KITCHEN"},"queue":[],"queues":{"U":["WEATHER"],"D":[],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"⛅","cats":["WEATHER"],"r":4,"c":4,"layer":0},{"word":"🐬","cats":["OCEAN"],"r":1,"c":1},{"word":"☔","cats":["WEATHER"],"r":1,"c":4},{"word":"👖","cats":["CLOTHES"],"r":3,"c":0},{"word":"🐁","cats":["PETS"],"r":1,"c":2},{"word":"🔪","cats":["KITCHEN"],"r":3,"c":4},{"word":"🌫️","cats":["WEATHER"],"r":0,"c":1},{"word":"🧦","cats":["CLOTHES"],"r":4,"c":0},{"word":"🧂","cats":["KITCHEN"],"r":0,"c":3,"layer":1},{"word":"🐰","cats":["PETS"],"r":4,"c":4,"layer":1},{"word":"🐳","cats":["OCEAN"],"r":2,"c":2},{"word":"🍴","cats":["KITCHEN"],"r":0,"c":3,"layer":0},{"word":"🦮","cats":["PETS"],"r":0,"c":2},{"word":"🦞","cats":["OCEAN"],"r":2,"c":3,"ice":true},{"word":"🧥","cats":["CLOTHES"],"r":3,"c":3}]},{"rows":6,"cols":5,"need":3,"edges":{"U":"WEATHER","D":"OCEAN","L":"FRUITS","R":"PETS"},"queue":[],"queues":{"U":["SPACE"],"D":["MUSIC"],"L":[],"R":[]},"hidden":false,"cubes":[{"word":"🍓","cats":["FRUITS"],"r":3,"c":3},{"word":"🪼","cats":["OCEAN"],"r":3,"c":1},{"word":"🎺","cats":["MUSIC"],"r":0,"c":3,"layer":0},{"word":"🌧️","cats":["WEATHER"],"r":1,"c":1,"layer":1},{"word":"🐁","cats":["PETS"],"r":0,"c":0,"layer":0},{"word":"🐹","cats":["PETS"],"r":2,"c":0,"ice":true},{"word":"🍎","cats":["FRUITS"],"r":4,"c":2},{"word":"🛸","cats":["SPACE"],"r":3,"c":2},{"word":"🎹","cats":["MUSIC"],"r":1,"c":1,"layer":0},{"word":"🌫️","cats":["WEATHER"],"r":2,"c":4},{"word":"🚀","cats":["SPACE"],"r":5,"c":2},{"word":"🌪️","cats":["WEATHER"],"r":0,"c":1},{"word":"🐳","cats":["OCEAN"],"r":4,"c":1},{"word":"🐬","cats":["OCEAN"],"r":3,"c":0,"ice":true},{"word":"🍒","cats":["FRUITS"],"r":4,"c":4},{"word":"🐰","cats":["PETS"],"r":2,"c":2},{"word":"🎻","cats":["MUSIC"],"r":0,"c":3,"layer":1},{"word":"🪐","cats":["SPACE"],"r":0,"c":0,"layer":1}]},{"rows":11,"cols":6,"need":4,"edges":{"U":"SPORTS","D":"CLOTHES","L":"SPACE","R":"TOOLS"},"queue":[],"queues":{"U":["MUSIC","FRUITS"],"D":["PETS","OCEAN"],"L":["KITCHEN","BUGS"],"R":["BREAKFAST","WEATHER"]},"hidden":false,"cubes":[{"word":"🎸","cats":["MUSIC"],"r":8,"c":0},{"word":"🪲","cats":["BUGS"],"r":10,"c":3,"layer":0},{"word":"🌡️","cats":["WEATHER"],"r":4,"c":2},{"word":"🐠","cats":["PETS","OCEAN"],"r":1,"c":3,"ice":true},{"word":"🍇","cats":["FRUITS"],"r":9,"c":0},{"word":"🍋","cats":["FRUITS"],"r":9,"c":1,"layer":0},{"word":"🎤","cats":["MUSIC"],"r":2,"c":4},{"word":"🪚","cats":["TOOLS"],"r":9,"c":5},{"word":"🥢","cats":["KITCHEN"],"r":1,"c":1},{"word":"☄️","cats":["SPACE"],"r":0,"c":0},{"word":"🍌","cats":["FRUITS"],"r":10,"c":1,"layer":1},{"word":"🧦","cats":["CLOTHES"],"r":2,"c":5},{"word":"🐹","cats":["PETS"],"r":1,"c":2,"ice":true},{"word":"🍳","cats":["BREAKFAST","KITCHEN"],"r":5,"c":2},{"word":"⚽","cats":["SPORTS"],"r":2,"c":0},{"word":"🥁","cats":["MUSIC"],"r":9,"c":1,"layer":1},{"word":"🌈","cats":["WEATHER"],"r":4,"c":1},{"word":"🎾","cats":["SPORTS"],"r":3,"c":0,"ice":true},{"word":"🪼","cats":["OCEAN"],"r":7,"c":3},{"word":"🎳","cats":["SPORTS"],"r":5,"c":0},{"word":"🥯","cats":["BREAKFAST"],"r":2,"c":2},{"word":"☔","cats":["WEATHER"],"r":9,"c":3,"ice":true},{"word":"🪜","cats":["TOOLS"],"r":3,"c":5},{"word":"🍞","cats":["BREAKFAST"],"r":2,"c":3},{"word":"🌌","cats":["SPACE"],"r":3,"c":1},{"word":"🐶","cats":["PETS"],"r":0,"c":2},{"word":"🐞","cats":["BUGS"],"r":10,"c":2,"layer":0},{"word":"🏒","cats":["SPORTS"],"r":6,"c":0},{"word":"🕷️","cats":["BUGS"],"r":10,"c":2,"layer":1},{"word":"👖","cats":["CLOTHES"],"r":4,"c":5,"ice":true},{"word":"🪛","cats":["TOOLS"],"r":6,"c":5},{"word":"🌙","cats":["SPACE"],"r":5,"c":1},{"word":"🎹","cats":["MUSIC"],"r":7,"c":1},{"word":"🧣","cats":["CLOTHES"],"r":8,"c":2,"layer":0},{"word":"🦜","cats":["PETS"],"r":10,"c":3,"layer":1},{"word":"🍽️","cats":["KITCHEN"],"r":8,"c":2,"layer":1},{"word":"🐢","cats":["PETS","OCEAN"],"r":5,"c":3},{"word":"🐰","cats":["PETS"],"r":3,"c":2},{"word":"🥚","cats":["BREAKFAST"],"r":4,"c":3},{"word":"🍐","cats":["FRUITS"],"r":10,"c":1,"layer":0},{"word":"🐳","cats":["OCEAN"],"r":6,"c":3},{"word":"🐜","cats":["BUGS"],"r":9,"c":2,"layer":0},{"word":"🧢","cats":["CLOTHES"],"r":7,"c":2},{"word":"☕","cats":["BREAKFAST","KITCHEN"],"r":9,"c":2,"layer":1},{"word":"⛈️","cats":["WEATHER"],"r":2,"c":1,"ice":true},{"word":"🔨","cats":["TOOLS"],"r":8,"c":5},{"word":"🔭","cats":["SPACE"],"r":4,"c":0,"ice":true},{"word":"🧇","cats":["BREAKFAST"],"r":8,"c":3}],"hard":true,"time":115},{"rows":6,"cols":6,"need":4,"edges":{"U":"PETS","D":"CLOTHES","L":"SPACE","R":"KITCHEN"},"queue":[],"queues":{"U":["OCEAN"],"D":["BREAKFAST"],"L":["FRUITS"],"R":["WEATHER"]},"hidden":false,"cubes":[{"word":"☄️","cats":["SPACE"],"r":1,"c":1},{"word":"🍞","cats":["BREAKFAST"],"r":4,"c":3},{"word":"🥄","cats":["KITCHEN"],"r":5,"c":3},{"word":"🐚","cats":["OCEAN"],"r":1,"c":3,"ice":true},{"word":"☔","cats":["WEATHER"],"r":1,"c":2},{"word":"🚀","cats":["SPACE"],"r":5,"c":0},{"word":"🍇","cats":["FRUITS"],"r":2,"c":5},{"word":"🧣","cats":["CLOTHES"],"r":5,"c":4,"layer":1},{"word":"🌈","cats":["WEATHER"],"r":3,"c":1},{"word":"🦀","cats":["OCEAN"],"r":2,"c":1,"layer":1},{"word":"🫖","cats":["KITCHEN"],"r":0,"c":4,"ice":true},{"word":"🧥","cats":["CLOTHES"],"r":4,"c":5},{"word":"🌧️","cats":["WEATHER"],"r":0,"c":2,"layer":0},{"word":"🐰","cats":["PETS"],"r":0,"c":3,"layer":0},{"word":"🥐","cats":["BREAKFAST"],"r":3,"c":5},{"word":"🦮","cats":["PETS"],"r":2,"c":4,"layer":1},{"word":"🛸","cats":["SPACE"],"r":5,"c":1},{"word":"🐙","cats":["OCEAN"],"r":3,"c":3},{"word":"🍐","cats":["FRUITS"],"r":5,"c":2},{"word":"🍽️","cats":["KITCHEN"],"r":1,"c":4},{"word":"🍌","cats":["FRUITS"],"r":3,"c":0},{"word":"🔭","cats":["SPACE"],"r":0,"c":0,"layer":1},{"word":"🧇","cats":["BREAKFAST"],"r":3,"c":4},{"word":"🐶","cats":["PETS"],"r":2,"c":4,"layer":0},{"word":"🧂","cats":["KITCHEN"],"r":0,"c":3,"layer":1},{"word":"🦞","cats":["OCEAN"],"r":0,"c":2,"layer":1},{"word":"🧈","cats":["BREAKFAST"],"r":4,"c":2},{"word":"👗","cats":["CLOTHES"],"r":5,"c":4,"layer":0},{"word":"🐱","cats":["PETS"],"r":0,"c":0,"layer":0},{"word":"🍋","cats":["FRUITS"],"r":2,"c":1,"layer":0},{"word":"🧦","cats":["CLOTHES"],"r":5,"c":5},{"word":"🌡️","cats":["WEATHER"],"r":4,"c":0,"ice":true}]},{"rows":6,"cols":6,"need":4,"edges":{"U":"SPORTS","D":"SPACE","L":"TOOLS","R":"KITCHEN"},"queue":[],"queues":{"U":["BUGS"],"D":["FRUITS"],"L":["WEATHER"],"R":["CLOTHES"]},"hidden":false,"cubes":[{"word":"🔪","cats":["KITCHEN"],"r":2,"c":4},{"word":"🛸","cats":["SPACE"],"r":5,"c":2},{"word":"🥄","cats":["KITCHEN"],"r":0,"c":4,"layer":0},{"word":"🎳","cats":["SPORTS"],"r":0,"c":3,"layer":1},{"word":"🧢","cats":["CLOTHES"],"r":3,"c":0,"layer":0},{"word":"🌫️","cats":["WEATHER"],"r":2,"c":3,"ice":true},{"word":"🔧","cats":["TOOLS"],"r":1,"c":2},{"word":"🌙","cats":["SPACE"],"r":5,"c":4},{"word":"🍒","cats":["FRUITS"],"r":3,"c":2,"layer":0},{"word":"🧥","cats":["CLOTHES"],"r":3,"c":1},{"word":"🪛","cats":["TOOLS"],"r":2,"c":0,"layer":1},{"word":"👗","cats":["CLOTHES"],"r":5,"c":5,"ice":true},{"word":"🪐","cats":["SPACE"],"r":5,"c":0,"layer":1},{"word":"⛈️","cats":["WEATHER"],"r":1,"c":4},{"word":"☔","cats":["WEATHER"],"r":2,"c":2},{"word":"🍉","cats":["FRUITS"],"r":4,"c":4},{"word":"🌈","cats":["WEATHER"],"r":0,"c":2,"layer":0},{"word":"☄️","cats":["SPACE"],"r":5,"c":0,"layer":0},{"word":"🍴","cats":["KITCHEN"],"r":0,"c":4,"layer":1},{"word":"🍑","cats":["FRUITS"],"r":4,"c":0},{"word":"🎾","cats":["SPORTS"],"r":0,"c":5},{"word":"🍋","cats":["FRUITS"],"r":4,"c":3,"ice":true},{"word":"⛳","cats":["SPORTS"],"r":2,"c":1},{"word":"🦗","cats":["BUGS"],"r":0,"c":2,"layer":1},{"word":"🐝","cats":["BUGS"],"r":3,"c":2,"layer":1},{"word":"🍽️","cats":["KITCHEN"],"r":4,"c":1},{"word":"📏","cats":["TOOLS"],"r":1,"c":1},{"word":"🥊","cats":["SPORTS"],"r":0,"c":1,"ice":true},{"word":"🪜","cats":["TOOLS"],"r":3,"c":0,"layer":1},{"word":"🧦","cats":["CLOTHES"],"r":0,"c":3,"layer":0},{"word":"🐞","cats":["BUGS"],"r":2,"c":0,"layer":0},{"word":"🐛","cats":["BUGS"],"r":3,"c":5}]},{"rows":6,"cols":6,"need":4,"edges":{"U":"PETS","D":"OCEAN","L":"SPORTS","R":"KITCHEN"},"queue":[],"queues":{"U":["BREAKFAST","WEATHER"],"D":["MUSIC"],"L":["CLOTHES"],"R":["TOOLS"]},"hidden":false,"cubes":[{"word":"🎺","cats":["MUSIC"],"r":5,"c":2,"layer":0},{"word":"🥓","cats":["BREAKFAST"],"r":3,"c":0,"layer":1},{"word":"🦈","cats":["OCEAN"],"r":4,"c":5},{"word":"🧇","cats":["BREAKFAST"],"r":3,"c":0,"layer":0},{"word":"👗","cats":["CLOTHES"],"r":1,"c":1},{"word":"🐚","cats":["OCEAN"],"r":5,"c":0},{"word":"🦮","cats":["PETS"],"r":2,"c":3,"layer":1},{"word":"🍽️","cats":["KITCHEN"],"r":3,"c":5},{"word":"🎤","cats":["MUSIC"],"r":4,"c":0,"ice":true},{"word":"🔪","cats":["KITCHEN"],"r":5,"c":3,"layer":1},{"word":"🎻","cats":["MUSIC"],"r":2,"c":2,"layer":0},{"word":"🥄","cats":["KITCHEN"],"r":5,"c":5,"layer":1},{"word":"🐁","cats":["PETS"],"r":0,"c":5},{"word":"🥞","cats":["BREAKFAST"],"r":1,"c":4,"ice":true},{"word":"🔨","cats":["TOOLS"],"r":3,"c":2},{"word":"⛅","cats":["WEATHER"],"r":4,"c":4,"ice":true},{"word":"🔧","cats":["TOOLS"],"r":2,"c":2,"layer":1},{"word":"⚾","cats":["SPORTS"],"r":1,"c":0},{"word":"🌈","cats":["WEATHER"],"r":5,"c":3,"layer":0},{"word":"🧤","cats":["CLOTHES"],"r":0,"c":1},{"word":"🎾","cats":["SPORTS"],"r":5,"c":1,"ice":true},{"word":"🧂","cats":["KITCHEN"],"r":5,"c":5,"layer":0},{"word":"📏","cats":["TOOLS"],"r":2,"c":5},{"word":"👖","cats":["CLOTHES"],"r":0,"c":2,"layer":1},{"word":"🏀","cats":["SPORTS"],"r":2,"c":1,"layer":1},{"word":"🐬","cats":["OCEAN"],"r":5,"c":4},{"word":"🎳","cats":["SPORTS"],"r":0,"c":0},{"word":"🪛","cats":["TOOLS"],"r":0,"c":3},{"word":"🐳","cats":["OCEAN"],"r":5,"c":2,"layer":1},{"word":"🐶","cats":["PETS"],"r":0,"c":4},{"word":"🥯","cats":["BREAKFAST"],"r":2,"c":1,"layer":0},{"word":"🎸","cats":["MUSIC"],"r":1,"c":2},{"word":"🌡️","cats":["WEATHER"],"r":4,"c":1},{"word":"🌪️","cats":["WEATHER"],"r":0,"c":2,"layer":0},{"word":"🧦","cats":["CLOTHES"],"r":1,"c":5},{"word":"🐹","cats":["PETS"],"r":2,"c":3,"layer":0}]},{"rows":6,"cols":6,"need":4,"edges":{"U":"SPORTS","D":"OCEAN","L":"MUSIC","R":"TOOLS"},"queue":[],"queues":{"U":["BUGS","PETS"],"D":["WEATHER"],"L":["SPACE"],"R":["BREAKFAST"]},"hidden":false,"cubes":[{"word":"🦋","cats":["BUGS"],"r":3,"c":2,"layer":1},{"word":"🐙","cats":["OCEAN"],"r":5,"c":3,"layer":1},{"word":"🔭","cats":["SPACE"],"r":0,"c":0},{"word":"🥐","cats":["BREAKFAST"],"r":1,"c":5,"layer":1},{"word":"🏀","cats":["SPORTS"],"r":5,"c":5,"layer":1},{"word":"🎸","cats":["MUSIC"],"r":5,"c":4,"layer":0},{"word":"🥚","cats":["BREAKFAST"],"r":1,"c":5,"layer":0},{"word":"🥁","cats":["MUSIC"],"r":1,"c":0,"ice":true},{"word":"🐬","cats":["OCEAN"],"r":5,"c":4,"layer":1},{"word":"🦈","cats":["OCEAN"],"r":5,"c":3,"layer":0},{"word":"🥞","cats":["BREAKFAST"],"r":4,"c":4},{"word":"🎤","cats":["MUSIC"],"r":5,"c":0,"ice":true},{"word":"🌫️","cats":["WEATHER"],"r":5,"c":2,"ice":true},{"word":"⛈️","cats":["WEATHER"],"r":5,"c":1,"layer":0},{"word":"🦜","cats":["PETS"],"r":5,"c":5,"layer":0},{"word":"🔧","cats":["TOOLS"],"r":0,"c":5},{"word":"🔨","cats":["TOOLS"],"r":4,"c":5},{"word":"🪐","cats":["SPACE"],"r":1,"c":3},{"word":"📏","cats":["TOOLS"],"r":3,"c":5,"ice":true},{"word":"🪛","cats":["TOOLS"],"r":2,"c":5},{"word":"🚀","cats":["SPACE"],"r":4,"c":2},{"word":"🎷","cats":["MUSIC"],"r":3,"c":0},{"word":"🦗","cats":["BUGS"],"r":2,"c":0,"layer":0},{"word":"☄️","cats":["SPACE"],"r":4,"c":3},{"word":"⛅","cats":["WEATHER"],"r":0,"c":3},{"word":"🐰","cats":["PETS"],"r":2,"c":4,"layer":1},{"word":"🪲","cats":["BUGS"],"r":3,"c":2,"layer":0},{"word":"🦀","cats":["OCEAN"],"r":5,"c":1,"layer":1},{"word":"🦮","cats":["PETS"],"r":2,"c":4,"layer":0},{"word":"🌪️","cats":["WEATHER"],"r":3,"c":4,"layer":1},{"word":"🥓","cats":["BREAKFAST"],"r":0,"c":4,"ice":true},{"word":"🏒","cats":["SPORTS"],"r":2,"c":2},{"word":"🎾","cats":["SPORTS"],"r":1,"c":1},{"word":"🕷️","cats":["BUGS"],"r":2,"c":0,"layer":1},{"word":"🐱","cats":["PETS"],"r":3,"c":4,"layer":0},{"word":"⛳","cats":["SPORTS"],"r":1,"c":2}]}];
+const TIPS = {1:'Tap an icon whose way to its box is clear. Tapping a blocked icon costs a ❤.',2:'Each box has its own line-up: “next” shows the category that comes after.',3:'Four sides now. Look before you tap!',6:'NEW: stacked tiles. The ❓ underneath shows up when the top icon flies away.',9:'NEW: ice. A frozen icon thaws when a neighbour flies away. Tapping ice is free.',12:'Breather level 🙂',18:'Breather level 🙂'};
+const HARD_TIP = '🔥 Hard level: same rules, about half the time. Plan fast!';
+const MAXH = 3;
+let li = 0, lv, st, hearts, hist, busy = false, sel = null, done = new Set();
+// ---------- time limit (second fail condition) ----------
+// lv.time (seconds) overrides the default: 30s base + 4s per icon + 2s per tricky icon (ice, stack, arrow, double).
+const TIME_BONUS = 30;   // seconds granted by the "continue" offer
+let timeLeft = 0, timeLimit = 0, over = false, lastTick = 0;
+function timeFor(l) {
+  if (l.time) return l.time;
+  const tricky = l.cubes.filter(c => c.ice || c.layer || c.arrow || c.cats.length > 1).length;
+  return Math.ceil((30 + 4 * l.cubes.length + 2 * tricky) / 5) * 5;
+}
+function clockRunning() { return lv && !over && !tut && !$('modal').classList.contains('on') && !document.hidden; }
+function fmtTime(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+function renderClock() {
+  const c = $('clock'); if (!c) return;
+  c.innerHTML = `⏱ ${fmtTime(timeLeft)}<span class="bar" style="width:${Math.max(0, Math.min(1, timeLeft / timeLimit)) * 100}%"></span>`;
+  c.classList.toggle('low', timeLeft <= 10 && !over);
+  c.classList.toggle('paused', !!tut);
+}
+setInterval(() => {
+  const now = performance.now(), dt = (now - lastTick) / 1000; lastTick = now;
+  if (!clockRunning()) return;
+  timeLeft -= dt;
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    if (!busy) { over = true; renderClock(); failModal('time'); return; }   // let a flying icon land first
+  }
+  renderClock();
+}, 200);
+try { const s = JSON.parse(localStorage.getItem('edgesort2') || '{}'); li = s.li || 0; (s.done || []).forEach(x => done.add(x)); } catch (e) {}
+function save() { try { localStorage.setItem('edgesort2', JSON.stringify({ li, done: [...done] })); } catch (e) {} }
+const $ = id => document.getElementById(id);
+const arena = $('arena');
+let CS = 56, G = 4;
+const catColor = c => CATS[c] ? CATS[c].color : '#9aa5ad';
+
+function start(i) {
+  li = i; lv = LEVELS[i]; st = initState(lv); hearts = MAXH; hist = []; sel = null; busy = false; save();
+  timeLimit = timeLeft = timeFor(lv); over = false; lastTick = performance.now();
+  $('title').innerHTML = 'Edge Sort<small>Level ' + (i + 1) + '/' + LEVELS.length + (lv.hard ? ' · <b class="hardtag">HARD 🔥</b>' : '') + '</small>';
+  $('tip').textContent = lv.hard ? HARD_TIP : (TIPS[i + 1] || '');
+  document.body.classList.toggle('hard', !!lv.hard);
+  layout(); render(); closeModal();
+  tut = null; $('tbox').classList.remove('on');
+  if (i === 0) startTutorial();
+  renderClock();
+  if (lv.hard) hardIntro();
+}
+function hardIntro() {
+  showModal(`<div class="hardbadge">🔥</div><h2>Hard level!</h2><p>Same rules, but the clock is tight: only <b>${fmtTime(timeLimit)}</b> to sort ${lv.cubes.length} icons.${lv.cubes.some(c => c.cats.length > 1) ? '<br><br>⚠️ Some icons fit <b>two</b> boxes. Send them to the wrong one and you can lock the board.' : ''}</p>
+  <button class="big" id="go">Let's go</button>`);
+  $('go').onclick = () => { closeModal(); lastTick = performance.now(); };
+}
+// ---------- Level 1 tutorial ----------
+let tut = null;
+function idxOf(word) { return lv.cubes.findIndex(c => c.word === word); }
+function startTutorial() {
+  // step 1: an icon with a clear way; step 2: an icon that is blocked
+  const s0 = initState(lv), occ = occupancy(lv, s0);
+  const free = lv.cubes.findIndex((c, k) => ['U','D','L','R'].some(d => checkMove(lv, s0, k, d, occ) === 'ok'));
+  tut = { step: 1, focus: idxOf('🐳') >= 0 ? idxOf('🐳') : free };
+  $('tip').textContent = '';
+  tutShow('<b>Tap the whale.</b> Nothing is in its way to <b>Ocean</b>, so it flies straight in.');
+  tutFocus();
+}
+function tutFocus() {
+  lv.cubes.forEach((c, k) => { const el = $('q' + k); el.classList.toggle('tdim', !!tut && k !== tut.focus && st.present[k] && !el.classList.contains('blocker')); el.classList.toggle('thi', !!tut && k === tut.focus); });
+  let h = $('hand');
+  if (!tut || tut.step === 3) { if (h) h.remove(); return; }
+  if (!h) { h = document.createElement('div'); h.id = 'hand'; h.textContent = '👆'; $('board').appendChild(h); }
+  const c = lv.cubes[tut.focus];
+  h.style.left = (c.c * CS + CS * 0.45) + 'px'; h.style.top = (c.r * CS + CS * 0.55) + 'px';
+}
+function tutShow(html, btn) {
+  const b = $('tbox'); b.innerHTML = html + (btn ? '<button id="tok">Got it</button>' : ''); b.classList.add('on');
+  if (btn) $('tok').onclick = () => { tut = null; b.classList.remove('on'); lv.cubes.forEach((c, k) => { const el = $('q' + k); el.classList.remove('blocker'); const x = el.querySelector('.xm'); if (x) x.remove(); }); tutFocus(); render(); renderClock(); $('tip').textContent = TIPS[1]; };
+}
+function tutAfterFly() {
+  if (!tut || tut.step !== 1) return;
+  // pick the blocked icon whose box is open (the scarf on level 1)
+  const occ = occupancy(lv, st);
+  let k = idxOf('🧣');
+  if (k < 0 || !st.present[k]) k = lv.cubes.findIndex((c, j) => st.present[j] && blockerOf(j) !== null);
+  tut = { step: 2, focus: k };
+  const bl = blockerOf(k);
+  if (bl) $('q' + bl.j).classList.add('blocker');
+  tut.blk = bl ? lv.cubes[bl.j].word : null;
+  tutShow('<b>Now tap the ' + (lv.cubes[k].word === '🧣' ? 'scarf' : 'highlighted icon') + '.</b>');
+  tutFocus();
+}
+function tutAfterBump(i) {
+  tut.step = 3; tutFocus();
+  const el = $('q' + i); if (!el.querySelector('.xm')) el.insertAdjacentHTML('beforeend', '<span class="xm">✕</span>');
+  const bl = blockerOf(i), box = bl ? CATS[st.edgeCat[bl.d]].label : 'its box', who = bl ? 'the ' + lv.cubes[bl.j].word : 'another icon';
+  tutShow(`<b>Blocked!</b> ${lv.cubes[i].word} has to reach <b>${box}</b>, but ${who} is in the way. An icon flies only when its line to its box is clear. Tapping a blocked icon costs a ❤ — this one was free.`, true);
+}
+// ---------- wrong-move feedback: slide to the blocker, bump, come back ----------
+function blockerOf(i, dHint) {
+  const c = lv.cubes[i];
+  const dirs = dHint ? [dHint] : ['U', 'D', 'L', 'R'].filter(d => st.edgeCat[d] && c.cats.includes(st.edgeCat[d]));
+  const occ = occupancy(lv, st);
+  for (const d of dirs) {
+    const [dr, dc] = DIRS[d];
+    let r = c.r + dr, cc = c.c + dc, n = 0;
+    while (r >= 0 && r < lv.rows && cc >= 0 && cc < lv.cols) {
+      if (occ.has(r * 100 + cc)) return { d, n, j: occ.get(r * 100 + cc) };
+      r += dr; cc += dc; n++;
+    }
+  }
+  return null;
+}
+function bump(i, dHint, done) {
+  const el = $('q' + i), bl = blockerOf(i, dHint);
+  if (!bl) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); if (done) setTimeout(done, 350); return; }
+  busy = true;
+  const far = bl.n * CS + CS * 0.28;
+  el.style.transition = 'none';
+  const a = el.animate([{ transform: 'none' }, { transform: vec(bl.d, far), offset: .45 }, { transform: vec(bl.d, far - CS * 0.12), offset: .6 }, { transform: 'none' }], { duration: 120 + bl.n * 70 + 380, easing: 'ease-in-out' });
+  const be = $('q' + bl.j);
+  setTimeout(() => { be.classList.add('blocker'); be.animate([{ transform: 'none' }, { transform: vec(bl.d, 5) }, { transform: 'none' }], { duration: 180 }); }, (120 + bl.n * 70 + 380) * 0.45);
+  a.onfinish = () => { el.style.transition = ''; busy = false; if (!tut) setTimeout(() => be.classList.remove('blocker'), 300); if (done) done(); };
+}
+function layout() {
+  // measure the real free space (layout viewport, not the pinch-zoomed visual one)
+  arena.innerHTML = '';
+  const wrap = $('arenaWrap');
+  const W = wrap.clientWidth || Math.min(document.documentElement.clientWidth, 460) - 16;
+  const H = wrap.clientHeight || document.documentElement.clientHeight - 160;
+  const rail = 34, extra = 2 * rail + 2 * 5 + 2 * 6 + G;   // rails + grid gaps + arena padding + board edge
+  CS = Math.floor(Math.min((W - extra) / lv.cols, (H - extra) / lv.rows, 76));
+  const bw = lv.cols * CS + G, bh = lv.rows * CS + G;
+  arena.style.gridTemplateColumns = `${rail}px ${bw}px ${rail}px`;
+  arena.style.gridTemplateRows = `${rail}px ${bh}px ${rail}px`;
+  arena.innerHTML = `<div></div><div class="box h" data-d="U"></div><div></div>
+  <div class="box v L" data-d="L"></div><div id="board" style="width:${bw}px;height:${bh}px"></div><div class="box v" data-d="R"></div>
+  <div></div><div class="box h" data-d="D"></div><div></div>`;
+  const b = $('board');
+  let h = '';
+  for (let r = 0; r < lv.rows; r++) for (let c = 0; c < lv.cols; c++) h += `<div class="cell" style="left:${c * CS + G}px;top:${r * CS + G}px;width:${CS - G}px;height:${CS - G}px"></div>`;
+  b.innerHTML = h;
+  lv.cubes.forEach((cb, i) => {
+    const el = document.createElement('div');
+    el.className = 'cube'; el.id = 'q' + i;
+    const fs = Math.floor(CS * 0.5);
+    el.style.cssText = `left:${cb.c * CS + G}px;top:${cb.r * CS + G}px;width:${CS - G}px;height:${CS - G}px;font-size:${fs}px`;
+    el.innerHTML = `<span>${cb.word}</span>` + (cb.arrow ? `<b class="ar">${{ U: '↑', D: '↓', L: '←', R: '→' }[cb.arrow]}</b>` : '');
+    b.appendChild(el);
+    el.addEventListener('pointerdown', e => down(e, i));
+  });
+  arena.querySelectorAll('.box').forEach(bx => bx.addEventListener('click', () => { if (sel !== null) tryMove(sel, bx.dataset.d); }));
+}
+function render() {
+  $('hearts').textContent = '❤'.repeat(Math.max(0, hearts)) + '♡'.repeat(Math.max(0, MAXH - hearts));
+  const occ = occupancy(lv, st);
+  lv.cubes.forEach((cb, i) => {
+    const el = $('q' + i);
+    if (!st.present[i]) { el.style.display = 'none'; return; }
+    el.style.display = ''; el.style.opacity = ''; el.style.transform = '';
+    el.classList.toggle('ice', st.iced[i]);
+    el.classList.toggle('sel', sel === i);
+    const cov = isCovered(lv, st, i, occ);
+    if (el.classList.contains('under') && !cov) { el.classList.add('reveal'); setTimeout(() => el.classList.remove('reveal'), 400); }
+    el.classList.toggle('under', cov);
+    el.classList.toggle('top', !cov && lv.cubes.some((o, j) => j !== i && st.present[j] && o.r === cb.r && o.c === cb.c));
+  });
+  arena.querySelectorAll('.box').forEach(bx => {
+    const d = bx.dataset.d, cat = st.edgeCat[d];
+    bx.classList.toggle('wall', !cat);
+    bx.classList.toggle('sel', sel !== null && !!cat);
+    if (!cat) { bx.innerHTML = ''; bx.style.background = ''; bx.classList.remove('hurry', 'urgent'); return; }
+    const fill = st.edgeFill[d];
+    const known = !lv.hidden || fill >= 2;
+    bx.style.background = known ? catColor(cat) : '#7d8b93';
+    const name = known ? `<span class="lbl">${CATS[cat].label}</span>` : `<span class="seed">${st.edgeSeed[d]}</span><span>+?</span>`;
+    let dots = '';
+    for (let k = 0; k < lv.need; k++) dots += `<i class="${k < fill ? 'on' : ''}"></i>`;
+    const nq = lv.queues ? lv.queues[d][st.eq[d]] : null;
+    const tm = st.timer[d];
+    bx.classList.toggle('hurry', tm !== null);
+    bx.classList.toggle('urgent', tm !== null && tm <= 2);
+    bx.innerHTML = `${name}<span class="dots">${dots}</span>` + (tm !== null ? `<span class="tm">⏳${tm}</span>` : '') + (nq ? `<span class="nx lbl">next: ${CATS[nq].label}</span>` : '');
+  });
+}
+// input: swipe or tap-select then tap box
+let ptr = null;
+function down(e, i) {
+  if (busy || over || !st.present[i]) return;
+  if (tut && (tut.step === 3 || i !== tut.focus)) return;
+  e.preventDefault();
+  ptr = { i, x: e.clientX, y: e.clientY, id: e.pointerId };
+}
+window.addEventListener('pointerup', e => {
+  if (!ptr) return;
+  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y, i = ptr.i; ptr = null;
+  if (Math.hypot(dx, dy) < 18) { tapCube(i); return; }
+  const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U');
+  tryMove(i, d);
+});
+function tapCube(i) {
+  if (busy) return;
+  if (tut && tut.step === 2) { bump(i, null, () => tutAfterBump(i)); return; }
+  const occ = occupancy(lv, st);
+  const ok = ['U', 'D', 'L', 'R'].filter(d => checkMove(lv, st, i, d, occ) === 'ok');
+  if (ok.length === 1) { tryMove(i, ok[0]); return; }
+  if (ok.length > 1) { sel = i; render(); arena.querySelectorAll('.box').forEach(bx => bx.classList.toggle('sel', ok.includes(bx.dataset.d))); return; }
+  sel = null;
+  if (st.iced[i]) { nudge(i); return; }   // frozen icons: just a wiggle, no heart lost
+  mistake(i);
+}
+function nudge(i) {
+  const el = $('q' + i); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  render(); floatText(el, '❄');
+}
+function mistake(i, dHint) {
+  const el = $('q' + i);
+  bump(i, dHint, () => {
+    hearts--; render(); floatText(el, '−❤');
+    if (hearts <= 0) setTimeout(() => failModal('hearts'), 300);
+  });
+}
+function boxEl(d) { return arena.querySelector(`.box[data-d="${d}"]`); }
+function distToEdge(cb, d) { return d === 'U' ? cb.r + 1 : d === 'D' ? lv.rows - cb.r : d === 'L' ? cb.c + 1 : lv.cols - cb.c; }
+function vec(d, n) { const [dr, dc] = DIRS[d]; return `translate(${dc * n}px,${dr * n}px)`; }
+function tryMove(i, d) {
+  if (busy || over) return;
+  sel = null;
+  const res = checkMove(lv, st, i, d);
+  const el = $('q' + i), cb = lv.cubes[i];
+  if (res === 'frozen') { nudge(i); return; }
+  if (res === 'blocked') { mistake(i, d); return; }
+  if (res === 'covered' || res === 'arrow' || res === 'wall') { mistake(i); return; }
+  busy = true;
+  const dist = distToEdge(cb, d) * CS;
+  if (res === 'wrong') {
+    el.style.transform = vec(d, dist - CS * 0.5);
+    el.classList.add('bad');
+    setTimeout(() => { el.style.transform = ''; hearts--; render(); floatText(boxEl(d), '−❤'); setTimeout(() => { el.classList.remove('bad'); busy = false; check(); }, 250); }, 230);
+    return;
+  }
+  hist.push({ st: cloneState(st), hearts });
+  el.style.transform = vec(d, dist + 10);
+  el.style.opacity = 0;
+  setTimeout(() => {
+    const cat = st.edgeCat[d];
+    const { completed, expired } = applyMove(lv, st, i, d);
+    const bx = boxEl(d);
+    bx.classList.remove('pulse'); void bx.offsetWidth; bx.classList.add('pulse');
+    if (completed) floatText(bx, CATS[completed].label + ' ✓');
+    expired.forEach(e => { hearts--; floatText(boxEl(e), '⏳ Time! −❤'); });
+    render(); busy = false;
+    if (tut) { tutAfterFly(); }
+    if (!isWin(st) && solve(lv, cloneState(st), null, { n: 400000 }) === null) { failModal('dead'); return; }
+    check();
+  }, 230);
+}
+function floatText(anchor, txt) {
+  const r = anchor.getBoundingClientRect();
+  const f = document.createElement('div'); f.className = 'fx'; f.textContent = txt;
+  f.style.left = (r.left + r.width / 2 - 40) + 'px'; f.style.top = (r.top + r.height / 2 - 14) + 'px';
+  document.body.appendChild(f);
+  requestAnimationFrame(() => { f.style.transform = 'translateY(-50px)'; f.style.opacity = 0; });
+  setTimeout(() => f.remove(), 900);
+}
+function check() {
+  if (isWin(st)) { over = true; renderClock(); done.add(li); save(); setTimeout(winModal, 350); return; }
+  if (hearts <= 0) { failModal('hearts'); return; }
+  if (!legalMoves(lv, st).length) failModal('stuck');
+}
+function solvable(s) { return !!solve(lv, cloneState(s), null, { n: 400000 }); }
+function failModal(kind) {
+  const t = kind === 'time' ? ['Time\'s up!', 'The clock ran out before every icon was sorted.'] : kind === 'hearts' ? ['Out of hearts!', 'Every blocked tap cost a heart.'] : kind === 'dead' ? ['Dead end!', 'That move locked the board: some icons now block each other\'s way for good.'] : ['Stuck!', 'No icon can reach its box. Rewind to the last moment the board was still solvable.'];
+  const offer = kind === 'time' ? `Continue +${TIME_BONUS}s ⏱` : kind === 'hearts' ? 'Continue +1 ❤' : kind === 'dead' ? 'Undo that move' : 'Rewind to safe spot';
+  showModal(`<h2>${t[0]}</h2><p>${t[1]}</p>
+  <button class="big" id="cont">${offer}<span class="ad">▶ Ad</span></button>
+  <button class="big alt" id="quit">Give up · Retry</button>`);
+  $('cont').onclick = () => {
+    $('cont').textContent = 'Ad playing…';
+    setTimeout(() => {
+      if (kind === 'hearts') hearts = 1;
+      if (kind === 'time') { timeLeft += TIME_BONUS; timeLimit = Math.max(timeLimit, timeLeft); }
+      over = false;
+      // rewind to the latest solvable state if needed
+      if (!solvable(st)) {
+        while (hist.length) { const h = hist.pop(); if (solvable(h.st)) { st = h.st; break; } }
+        if (!solvable(st)) st = initState(lv);
+      }
+      if (hearts <= 0) hearts = 1;
+      closeModal(); render(); renderClock();
+    }, 900);
+  };
+  $('quit').onclick = () => start(li);
+}
+function winModal() {
+  const last = li === LEVELS.length - 1;
+  showModal(`<h2>${lv.hard ? 'Hard level beaten! 🔥' : 'Sorted! 🎉'}</h2><p>Level ${li + 1} cleared with ${hearts} ❤ and ${fmtTime(timeLeft)} left.</p>
+  <button class="big" id="nx">${last ? 'Play again from 1' : 'Next level'}</button>`);
+  $('nx').onclick = () => start(last ? 0 : li + 1);
+}
+function levelMenu() {
+  let h = '<h2>Levels</h2><div id="levels">';
+  for (let i = 0; i < LEVELS.length; i++) h += `<button data-i="${i}" class="${done.has(i) ? 'done' : ''} ${i === li ? 'cur' : ''} ${LEVELS[i].hard ? 'hard' : ''}">${i + 1}${LEVELS[i].hard ? '<i>🔥</i>' : ''}</button>`;
+  showModal(h + '</div><button class="big alt" id="cl">Close</button>');
+  $('levels').querySelectorAll('button').forEach(b => b.onclick = () => start(+b.dataset.i));
+  $('cl').onclick = closeModal;
+}
+function showModal(h) { $('card').innerHTML = h; $('modal').classList.add('on'); }
+function closeModal() { $('modal').classList.remove('on'); }
+$('menuBtn').onclick = levelMenu;
+$('resetBtn').onclick = () => start(li);
+// re-layout only when the layout viewport really changes (rotation, URL bar), never mid-animation
+let vw = 0, vh = 0, relayoutT = null;
+function relayout() {
+  clearTimeout(relayoutT);
+  relayoutT = setTimeout(() => {
+    const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    if (w === vw && Math.abs(h - vh) < 2) return;
+    if (busy) { relayout(); return; }
+    vw = w; vh = h; sel = null; layout(); render(); if (tut) tutFocus();
+  }, 150);
+}
+window.addEventListener('resize', relayout);
+window.addEventListener('orientationchange', relayout);
+// ---------- stop iOS Safari zoom (double-tap, pinch) ----------
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 350) {
+    // a fast second tap would zoom: cancel it, but still deliver the click to buttons and boxes
+    e.preventDefault();
+    const t = e.target.closest && e.target.closest('button, .box');
+    if (t) t.click();
+  }
+  lastTouchEnd = now;
+}, { passive: false });
+start(li);
+vw = document.documentElement.clientWidth; vh = document.documentElement.clientHeight;
+}
+</script>
+</body>
+</html>
